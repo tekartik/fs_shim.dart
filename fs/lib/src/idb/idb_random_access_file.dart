@@ -57,20 +57,30 @@ class RandomAccessFileIdb
     }
   }
 
+  /// True once the content or the size was changed (a write or a truncate):
+  /// only then does [close] update the node. Closing a file that was only read
+  /// leaves it as stored (its page size, its parts, its modified date).
+  var _changed = false;
+
   /// Flush pending items
   Future<void> flushPending({bool close = false}) async {
     if (fileEntity.hasPageSize) {
-      if (pending.isNotEmpty || close) {
+      if (pending.isNotEmpty || (close && _changed)) {
         await flushLock.synchronized(() async {
-          if (pending.isNotEmpty || close) {
-            var txn = (await readyDatabase).transactionList([
-              treeStoreName,
-              partStoreName,
-            ], idb.idbModeReadWrite);
+          if (pending.isNotEmpty || (close && _changed)) {
+            // Take the pending parts before the first await: a write made
+            // while this flush runs adds to [pending] for the next flush
+            // instead of being cleared without being written.
+            var flushed = List.of(pending);
+            pending.clear();
             var list = _sortedParts(
-              pending.map((e) => e.list).expand((element) => element).toList(),
+              flushed.map((e) => e.list).expand((element) => element).toList(),
             );
             try {
+              var txn = (await readyDatabase).transactionList([
+                treeStoreName,
+                partStoreName,
+              ], idb.idbModeReadWrite);
               await txnUpdateDataV2(txn, list);
 
               if (close) {
@@ -82,13 +92,13 @@ class RandomAccessFileIdb
                 );
               }
             } catch (e) {
+              // Kept in front of the later writes for the next flush.
+              pending.insertAll(0, flushed);
               if (isDebug) {
                 // ignore: avoid_print
                 print('flush error $e');
               }
               rethrow;
-            } finally {
-              pending.clear();
             }
           }
         });
@@ -256,6 +266,7 @@ class RandomAccessFileIdb
   Future<RandomAccessFile> truncate(int length) async {
     return await positionLock.synchronized(() async {
       if (fileEntity.hasPageSize) {
+        _changed = true;
         if (length > accessFileSize) {
           // Add blank data
           accessPosition = accessFileSize;
@@ -386,6 +397,7 @@ class RandomAccessFileIdb
         position: accessPosition,
         all: true,
       );
+      _changed = true;
       pending.add(result);
       accessPosition = result.position;
       accessFileSize = max(accessPosition, accessFileSize);

@@ -4,7 +4,8 @@ import 'package:fs_shim/src/common/bytes_utils.dart';
 import 'package:fs_shim/src/common/import.dart';
 import 'package:fs_shim/src/platform/platform.dart';
 
-/// Write a string content. Does not fail
+/// Write a string content. When the first write fails, creates the parent
+/// directory and writes again; the error of that second write is thrown.
 Future<File> writeString(
   File file,
   String content, {
@@ -19,7 +20,8 @@ Future<File> writeString(
   return file;
 }
 
-/// Write bytes content. Does not fail
+/// Write bytes content. When the first write fails, creates the parent
+/// directory and writes again; the error of that second write is thrown.
 Future<File> writeBytes(File file, Uint8List bytes) async {
   try {
     await file.writeAsBytes(bytes, flush: true);
@@ -64,7 +66,8 @@ Future<File> streamToFile(Stream<List<int>> stream, File file) async {
   return file;
 }
 
-/// Write lines content. Does not fail
+/// Write lines content. When the first write fails, creates the parent
+/// directory and writes again; the error of that second write is thrown.
 /// Uses CR/LF if [useCrLf] is true or if null and on windows
 Future<File> writeLines(
   File file,

@@ -1,3 +1,14 @@
+## 2.8.1
+
+* idb: closing a random access file that was only read no longer rewrites the file (a file
+  stored with another page size, such as 16 KiB pages read through the 2.8.0 default, kept its
+  first page only); its page size, content and modified date are kept
+* idb: a random access file write made while the automatic flush of an earlier one runs is no
+  longer lost (paged storage, e.g. `await for (var chunk in stream) await raf.writeFrom(chunk)`)
+* doc: a sandbox confines paths, not links already in its folder; glob patterns are not
+  anchored; OPFS appends and renames rewrite the whole file; export and import resolve links;
+  dartdocs kept from `dart:io` fixed
+
 ## 2.8.0
 
 * web: `fileSystemWeb` stores files in 256 KiB pages (one record per file before), as do

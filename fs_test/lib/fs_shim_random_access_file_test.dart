@@ -245,5 +245,24 @@ void defineTests(FileSystemTestContext ctx) {
       await raf.close();
       expect(await file.readAsBytes(), [196, 197, 198, 199]);
     });
+
+    test('writes across event loop turns', () async {
+      // What `await for (var chunk in stream) await raf.writeFrom(chunk)`
+      // does: a write made while the automatic flush of the previous one ran
+      // was dropped on the paged idb storage.
+      final directory = await ctx.prepare();
+      final file = fs.file(fs.path.join(directory.path, 'write_turns'));
+      final raf = await file.open(mode: FileMode.write);
+      var expected = <int>[];
+      for (var i = 0; i < 20; i++) {
+        var chunk = Uint8List.fromList(List.filled(7, i + 1));
+        expected.addAll(chunk);
+        await raf.writeFrom(chunk);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await raf.close();
+      expect((await file.stat()).size, 140);
+      expect(await file.readAsBytes(), expected);
+    });
   }, skip: !fs.supportsRandomAccess);
 }

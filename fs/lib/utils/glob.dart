@@ -165,6 +165,10 @@ class _GlobMatchRunner {
 /// only support / * ** and ?
 ///
 /// Convert everything to url internally
+///
+/// The match is not anchored: the pattern matches any run of consecutive
+/// segments of the path (`Glob('lib/*.dart').matches('pkg/lib/a.dart')` is
+/// true), and a leading `/` makes it match no relative path.
 class Glob {
   /// Global expression.
   Glob(this.expression) {

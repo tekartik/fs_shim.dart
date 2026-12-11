@@ -306,6 +306,45 @@ void fsIdbMultiFormatGroup(idb.IdbFactory idbFactory) {
         ]);
       },
     );
+    test('random access read only open/close keeps the stored file', () async {
+      // A file stored with 16 KiB pages (the default before 2.8.0), opened for
+      // reading through the 256 KiB default: the close rewrote the node with
+      // the new page size and kept its first page only.
+      var dbName = 'multi_format_read_only.db';
+      await idbFactory.deleteDatabase(dbName);
+      var fs = IdbFileSystem(
+        idbFactory,
+        dbPath: dbName,
+        options: const FileSystemIdbOptions(pageSize: 16 * 1024),
+      );
+      var bytes = Uint8List.fromList(List.generate(100 * 1024, (i) => i % 251));
+      await fs.file('test.bin').writeAsBytes(bytes);
+      var modified = (await fs.file('test.bin').stat()).modified;
+      fs.close();
+      // So that a rewrite of the node would show in its modified date.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      fs = IdbFileSystem(
+        idbFactory,
+        dbPath: dbName,
+        options: const FileSystemIdbOptions(pageSize: 256 * 1024),
+      );
+      var file = fs.file('test.bin');
+      var raf = await file.open();
+      expect(await raf.read(4), [0, 1, 2, 3]);
+      await raf.close();
+      expect(await file.readAsBytes(), bytes);
+      expect((await file.stat()).modified, modified);
+      fs.close();
+
+      fs = IdbFileSystem(
+        idbFactory,
+        dbPath: dbName,
+        options: const FileSystemIdbOptions(pageSize: 16 * 1024),
+      );
+      expect(await fs.file('test.bin').readAsBytes(), bytes);
+      fs.close();
+    });
     test('stream access open no page, append pageSize 2 bytes', () async {
       // debugIdbShowLogs = devWarning(true);
       var dbName = 'multi_format_stream.db';

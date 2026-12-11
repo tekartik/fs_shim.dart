@@ -9,6 +9,9 @@ import 'package:idb_shim/utils/idb_import_export.dart';
 ///
 /// return the opened database
 ///
+/// Links are not kept: the content is copied with `copyDirectory`, which
+/// follows them, so each link becomes a plain copy of its target.
+///
 Future<void> fsIdbImport(FileSystem fs, Object data) async {
   var newIdbFactory = newIdbFactoryMemory();
   var dbName = 'fs';
@@ -30,6 +33,9 @@ Future<void> fsIdbImport(FileSystem fs, Object data) async {
 /// export a database in a idb export format
 ///
 /// Use sandbox to limit what to export
+///
+/// The export of a non-idb file system is a copy (`copyDirectory`, which
+/// follows links): its links become plain copies of their target.
 ///
 Future<List<Object>> fsIdbExportLines(FileSystem fs) async {
   // if already a sembast database use it

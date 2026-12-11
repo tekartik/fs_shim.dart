@@ -57,7 +57,11 @@ Future<FileSystemEntity> copyFileSystemEntity(
 /// Copy options.
 ///
 /// If [include] is specified, only files specified will be copied.
-/// for "include", use trailing / to specify a directoy
+/// for "include", use trailing / to specify a directory.
+///
+/// The [include] and [exclude] globs are matched against the path relative
+/// to the source, not anchored: at any depth, and everything below a match.
+/// An exclude pattern without a trailing / drops matching directories too.
 class CopyOptions extends Object
     with
         OptionsDeleteMixin,
@@ -90,7 +94,7 @@ class CopyOptions extends Object
   /// Try to link file first.
   bool tryToLinkFile;
 
-  /// Try to link dir first (not supported)
+  /// Try to link dir first: not supported, no effect.
   bool tryToLinkDir; // not supported yet
 
   /// Verbose
@@ -173,6 +177,9 @@ Future<File> createFile(File file, {CreateOptions? options}) =>
     utils_impl.createFile(file, options: options);
 
 /// Delete options.
+///
+/// [followLinks] has no effect: neither `deleteDirectory` nor `deleteFile`
+/// reads it.
 class DeleteOptions extends Object
     with OptionsRecursiveMixin, OptionsCreateMixin, OptionsFollowLinksMixin {
   @override

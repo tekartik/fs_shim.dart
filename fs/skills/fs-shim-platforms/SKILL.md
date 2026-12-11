@@ -148,14 +148,18 @@ final FileSystem fs = fileSystemDefault;
 * Write the code under test against `FileSystem`, then run it on
   `newFileSystemMemory()` in `setUp`. Run the same `group` against several
   file systems (memory, `fileSystemIo.sandbox(path: ...)`) to catch platform
-  differences; the sandbox gives io the same `/`-rooted view as the web.
+  differences; the sandbox gives io the same `/`-rooted view as the web, but
+  no random access (`supportsRandomAccess` is false on every sandbox, `open()`
+  throws `UnsupportedError`): run a random access group on
+  `fileSystemIo` itself.
 * Code that uses `File()`/`Directory()` constructors is tested by assigning
   `fileSystemDefault = newFileSystemMemory()` in `setUp` and restoring it in
   `tearDown`.
 * Seed fixtures with `copyDirectory` (`package:fs_shim/utils/copy.dart`) from
   `fileSystemIo` into the memory file system, or snapshot/restore any file
   system with `fsIdbExportLines`/`fsIdbImport`
-  (`package:fs_shim/utils/import_export.dart`).
+  (`package:fs_shim/utils/import_export.dart`); links are resolved there
+  (each one becomes a plain copy of its target).
 
 ## Examples
 

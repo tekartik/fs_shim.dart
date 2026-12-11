@@ -51,14 +51,12 @@ abstract class FileSystemEntity {
   ///
   /// Returns a `Future<bool>` that completes with the result.
   ///
-  /// Since `FileSystemEntity` is abstract, every `FileSystemEntity` object
-  /// is actually an instance of one of the subclasses [File],
-  /// [Directory], and [Link]. Calling [exists] on an instance of one
-  /// of these subclasses checks whether the object exists in the file
-  /// system object exists and is of the correct type (file, directory,
-  /// or link). To check whether a path points to an object on the
-  /// file system, regardless of the object's type, use the [FileSystem.type]
-  /// static method.
+  /// On io, calling [exists] on a [File], a [Directory] or a [Link] also
+  /// checks that the object at the path is of that type (file, directory or
+  /// link). The other file systems (memory, web, OPFS) only check that
+  /// something exists at the path: `fs.file(dirPath).exists()` is true there.
+  /// To test the type on every file system, use [FileSystem.isFile],
+  /// [FileSystem.isDirectory] or [FileSystem.type].
   Future<bool> exists();
 
   /// Deletes this [FileSystemEntity].
@@ -96,10 +94,8 @@ abstract class FileSystemEntity {
   /// On non-Windows, a path is absolute if it starts with `/`.
   bool get isAbsolute;
 
-  /// Calls the operating system's `stat()` function on the [path] of this
-  /// [FileSystemEntity].
-  ///
-  /// Identical to `FileStat.stat(this.path)`.
+  /// The [FileStat] of the object at the [path] of this [FileSystemEntity]
+  /// (on io, the operating system's `stat()`).
   ///
   /// Returns a `Future<FileStat>` object containing the data returned by
   /// `stat()`.
@@ -208,11 +204,9 @@ abstract class FileStat {
 
   /// The mode of the file system object.
   ///
-  /// This is a bit field with the same values as the `st_mode` field of the
-  /// `stat` structure on Unix-like systems. The values can be accessed using
-  /// the `mode*` constants in this class.
-  ///
-  /// On Windows, only the `modeType` and `modeWritable` bits are set.
+  /// On io, a bit field with the same values as the `st_mode` field of the
+  /// `stat` structure on Unix-like systems (the `mode` of `dart:io`).
+  /// The other file systems return [modeNotSupported].
   int get mode;
 }
 
@@ -253,10 +247,9 @@ abstract class File extends FileSystemEntity {
   /// * [FileMode.append]: sets the initial write position to the end of the
   ///   file.
   ///
-  /// When writing strings through the returned [StreamSink] the encoding
-  /// specified using [encoding] will be used. The returned [StreamSink] has an
-  /// `encoding` property which can be changed after the [StreamSink] has been
-  /// created.
+  /// The returned [FileStreamSink] takes bytes only; [encoding] is kept for
+  /// compatibility with `dart:io` and has no effect: encode strings first
+  /// (`sink.add(utf8.encode(text))`).
   FileStreamSink openWrite({
     FileMode mode = FileMode.write,
     Encoding encoding = utf8,
@@ -270,8 +263,8 @@ abstract class File extends FileSystemEntity {
   /// If [end] is present, only up to byte-index [end] will be read. Otherwise,
   /// until end of file.
   ///
-  /// In order to make sure that system resources are freed, the stream must be
-  /// read to completion or the subscription on the stream must be cancelled.
+  /// Read the stream to completion or cancel its subscription. On io a cancel
+  /// may not stop the read already started.
   Stream<Uint8List> openRead([int? start, int? end]);
 
   /// Opens the file for random access operations.
@@ -333,8 +326,8 @@ abstract class File extends FileSystemEntity {
 
   /// Reads the entire file contents as a list of bytes.
   ///
-  /// Returns a `Future<List<int>>` that completes with the list of bytes that
-  /// is the contents of the file.
+  /// Returns a `Future<Uint8List>` that completes with the bytes of the
+  /// file.
   Future<Uint8List> readAsBytes();
 
   /// Reads the entire file contents as a string using the given [Encoding].

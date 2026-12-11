@@ -34,7 +34,7 @@ Future<File> createFile(File file, {CreateOptions? options});
 | `recursive` | `false` | Descend into sub directories. `defaultCopyOptions` sets it to `true`. |
 | `checkSizeAndModifiedDate` | `false` | Skip a file whose destination has the same size and is not older. |
 | `tryToLinkFile` | `false` | On the same file system with `supportsFileLink`, create a link to the source instead of copying. |
-| `tryToLinkDir` | `false` | Reserved, not implemented. |
+| `tryToLinkDir` | `false` | Reserved, not implemented: no effect. |
 | `followLinks` | `true` | Follow links while walking `src`; when `false` links are skipped. |
 | `delete` | `false` | Delete `dst` before copying. |
 | `include` | `null` | Globs; when set only matching files (and directories ending with `/`) are copied. |
@@ -49,15 +49,23 @@ options.
 
 `CreateOptions` has `recursive` (default `true`) and `delete`;
 `defaultCreateOptions` is recursive. `DeleteOptions` has `recursive` (default
-`true`), `followLinks` and `create`; `defaultDeleteOptions` is recursive.
+`true`), `followLinks` (no effect: not read by `deleteDirectory` nor
+`deleteFile`) and `create`; `defaultDeleteOptions` is recursive.
 
 ### Include / exclude globs
 
 * Patterns are matched against the path relative to `src`, split on `/` or
   `\`, so write them posix style (`'lib/**/*.g.dart'`).
-* A pattern ending with `/` (`Glob.isDir`) applies to directories; other
-  patterns apply to files. `exclude: ['.dart_tool/']` prunes the whole tree,
-  `exclude: ['*.log']` skips matching files anywhere they match.
+* A pattern is not anchored: it matches any run of segments of the path, at
+  any depth, and everything below it (`'lib/*.dart'` matches `pkg/lib/a.dart`,
+  `'a'` matches `x/a/y`). A leading `/` does not anchor it to `src`: the
+  pattern then matches nothing (`exclude: ['/build/']` excludes nothing).
+* A pattern ending with `/` (`Glob.isDir`) applies to directories only.
+  `exclude: ['.dart_tool/']` prunes the whole tree. An exclude pattern
+  without the `/` applies to files **and directories**: `exclude: ['*.log']`
+  also drops a directory `archive.log/` with all it holds, `exclude:
+  ['test*']` drops the whole `test/` directory, `exclude: ['build']` drops
+  `build/` and a file `lib/build`.
 * With `include`, a matching directory pattern includes the whole sub tree
   (the include rules are dropped below it); file patterns include single
   files.
@@ -71,6 +79,9 @@ options.
 * `matches(path)` splits the path (posix or windows separators) and returns
   `false` on an empty path instead of throwing; `matchesParts(List<String>)`
   takes pre-split segments.
+* Not anchored: the pattern matches any run of consecutive segments of the
+  path (`Glob('lib/*.dart').matches('pkg/lib/a.dart')` is true), and a
+  leading `/` makes it match no relative path.
 * No `{a,b}` alternation, no `[abc]` classes, no negation.
 
 ## Path conversion (`package:fs_shim/utils/path.dart`)
@@ -109,6 +120,9 @@ options.
   file system) as JSON-compatible lines.
 * `Future<void> fsIdbImport(FileSystem fs, Object data)` copies an export into
   `fs.currentDirectory`. Useful for test fixtures and debugging.
+* Links are not kept: both copy through `copyDirectory`, which follows them.
+  After an import (and in the export of a non-idb file system) each link is a
+  plain copy of its target, a broken link is gone.
 
 ## Implementing a FileSystem (`package:fs_shim/fs_mixin.dart`)
 

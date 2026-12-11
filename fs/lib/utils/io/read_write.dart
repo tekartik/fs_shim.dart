@@ -49,7 +49,8 @@ extension FsShimFileLinesIoFileExt on File {
   }
 }
 
-/// Write a file string context. Does not fail
+/// Write a file string content. When the first write fails, creates the parent
+/// directory and writes again; the error of that second write is thrown.
 Future<File> writeString(
   File file,
   String content, {
@@ -60,7 +61,8 @@ Future<File> writeString(
   );
 }
 
-/// Write lines content. Does not fail
+/// Write lines content. When the first write fails, creates the parent
+/// directory and writes again; the error of that second write is thrown.
 /// Uses CR/LF if [useCrLf] is true or if null and on windows
 Future<File> writeLines(
   File file,
@@ -78,7 +80,8 @@ Future<File> writeLines(
   );
 }
 
-/// Write bytes content. Does not fail
+/// Write bytes content. When the first write fails, creates the parent
+/// directory and writes again; the error of that second write is thrown.
 Future<File> writeBytes(File file, Uint8List bytes) async {
   return fs.unwrapIoFile(await fs.writeBytes(fs.wrapIoFile(file), bytes));
 }

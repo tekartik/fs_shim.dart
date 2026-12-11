@@ -62,7 +62,7 @@ Future<String> readConfig(FileSystem fs, String dirPath) async {
   `currentDirectory`).
 * Check capabilities at runtime instead of assuming a platform:
   `fs.supportsLink`, `fs.supportsFileLink` (false on Windows io and on OPFS),
-  `fs.supportsRandomAccess` (false on OPFS). `fs.name` is `'io'`, `'idb'`
+  `fs.supportsRandomAccess` (false on OPFS and on every sandbox). `fs.name` is `'io'`, `'idb'`
   (memory and web) or `'opfs'`.
 * Entities compare equal when they belong to the same file system and their
   normalized absolute paths are equal (`fs.pathEquals`, `fs.pathHashCode`).
@@ -156,6 +156,11 @@ Future<String> readConfig(FileSystem fs, String dirPath) async {
   too); the result implements
   `FsShimSandboxedFileSystem` with `rootDirectory`, `delegatePath(path)` and
   `sandboxPath(path)` (throws `PathException` when outside the root).
+* Paths are confined, links are not: a link already in the directory (made
+  with `ln -s`, extracted from an archive, created through the original file
+  system) that points outside is followed, so a read or a write through it
+  reaches the outside (`link.target()` throws `PathException` for it). A link
+  created through the sandbox stays inside. Not a guard for untrusted content.
 * Sandboxing a sandbox never nests: it re-roots on the original file system.
   `fs.unsandbox({path})`, `file.unsandbox()` and `dir.unsandbox()` return the
   entity in the underlying file system (unchanged when not sandboxed).
@@ -173,8 +178,11 @@ Future<String> readConfig(FileSystem fs, String dirPath) async {
   `deleteFile(file)` (both swallow not-found), `createDirectory`,
   `createFile`. Source and destination may live on different file systems.
   `CopyOptions()` is **not** recursive by default: pass `recursive: true` or
-  use `defaultCopyOptions`. `exclude`/`include` are posix globs relative to
-  `src`; a trailing `/` targets directories (`'build/'`).
+  use `defaultCopyOptions`. `exclude`/`include` are posix globs matched
+  against the path relative to `src`, not anchored (as in a `.gitignore`
+  without a slash: at any depth, and everything below a match); a trailing
+  `/` targets directories (`'build/'`), and an exclude pattern without it
+  drops matching directories too (`'test*'` drops `test/`).
 * `utils/glob.dart`: `Glob(expression).matches(path)` with `*`, `?` and `**`
   only (no braces or character classes).
 * `utils/entity.dart`: `childFile(dir, 'name')`, `childDirectory`,

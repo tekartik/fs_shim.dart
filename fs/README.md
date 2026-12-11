@@ -208,7 +208,12 @@ There is a single OPFS per origin, `fileSystemOpfsWeb` is a shared instance.
 When to use OPFS instead of `fileSystemWeb`:
 
 - OPFS uses the browser's native file storage, well suited for large files
-  and binary content.
+  and binary content. fs_shim reads and writes each file whole, though: an
+  append (`FileMode.append`, `openWrite` in append mode) reads and rewrites
+  the whole file, a range read (`openRead(start, end)`) loads the whole file,
+  a rename copies each file through memory, and `openWrite` keeps what is
+  written until `close()`. For a large file appended often, prefer
+  `fileSystemWeb` and its pages.
 - `fileSystemWeb` (IndexedDB) supports links and random access, OPFS does not
   (`fs.supportsLink`, `fs.supportsFileLink` and `fs.supportsRandomAccess` are
   `false`, `file.open()` throws `UnsupportedError`).
@@ -276,6 +281,12 @@ again.
 `fs.sandbox(path: dirPath)` (or `dir.sandbox()`) returns a `FileSystem` whose
 root `/` is that directory: every path, `..` included, stays inside it.
 `file.unsandbox()` gives the entity in the original file system.
+
+The paths are confined, not the links: a link already in the directory
+(created with `ln -s`, extracted from an archive, created through the original
+file system) that points outside is followed, and a read or a write through it
+reaches the outside. A link created through the sandbox stays inside. A
+sandbox is not a guard for untrusted content that may hold links.
 
 ### Utilities
 
