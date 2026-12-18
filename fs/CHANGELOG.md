@@ -1,3 +1,10 @@
+## 2.8.2
+
+* idb: a file, a directory or a link created through a link to a directory, or renamed or copied
+  to a path through one, is created in that directory, as io (it failed: `Creation failed`)
+* idb: a link loop is found at the first link met again instead of after 40 links (a write
+  through a loop of 2 links took 10 s in a memory file system holding 2000 nodes, 0.5 s now)
+
 ## 2.8.1
 
 * idb: closing a random access file that was only read no longer rewrites the file (a file

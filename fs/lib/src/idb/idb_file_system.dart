@@ -250,13 +250,12 @@ class FileSystemIdb extends Object
     }
   }
 
-  /// [linkDepth] is the number of links followed so far, see
-  /// [idbMaxLinkDepth].
+  /// [links] are the ids of the links followed so far, see [idbIsLinkLoop].
   Future<Node> txnCreateFile(
     idb.ObjectStore store,
     List<String> segments, {
     bool recursive = false,
-    int linkDepth = 0,
+    List<int?> links = const [],
   }) {
     FutureOr<Node> nodeFromSearchResult(NodeSearchResult result) {
       var entity = result.match;
@@ -268,7 +267,7 @@ class FileSystemIdb extends Object
           throw idbIsADirectoryException(result.path, 'Creation failed');
         } else if (entity.isLink) {
           // Ok if targetSegments is set
-          if (linkDepth >= idbMaxLinkDepth) {
+          if (idbIsLinkLoop(links, entity)) {
             // A link loop.
             throw idbNotFoundException(result.path, 'Creation failed');
           }
@@ -282,7 +281,7 @@ class FileSystemIdb extends Object
             store,
             targetSegments,
             recursive: recursive,
-            linkDepth: linkDepth + 1,
+            links: [...links, entity.id],
           );
 
           // Should not happen

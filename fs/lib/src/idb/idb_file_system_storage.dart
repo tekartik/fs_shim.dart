@@ -67,7 +67,20 @@ const String partFilePartIndexName = '${partStoreName}_$indexKey';
 
 /// The maximum number of links followed to resolve a path (as Linux
 /// MAXSYMLINKS): a link loop is then not found instead of never ending.
+///
+/// A loop is found sooner, at the first link met again in the links being
+/// resolved, see [idbIsLinkLoop].
 const idbMaxLinkDepth = 40;
+
+/// True if [link] cannot be followed: it is already in [links], the ids of
+/// the links being resolved (a loop), or [links] holds [idbMaxLinkDepth]
+/// links.
+///
+/// Each hop searches the whole path again: on idb_shim memory (sembast)
+/// each segment scans the tree store, so a loop of 2 links followed 40
+/// times took 10 s with 2000 nodes stored (Windows, i5-3337U).
+bool idbIsLinkLoop(List<int?> links, Node link) =>
+    links.length >= idbMaxLinkDepth || links.contains(link.id);
 
 List toFilePartIndexKey(int fileId, int index) => [fileId, index];
 
@@ -654,15 +667,14 @@ class IdbFileSystemStorage {
 
   /// For the given [parent] find the child named [name]
   ///
-  /// [linkDepth] is the number of links followed so far, see
-  /// [idbMaxLinkDepth].
+  /// [links] are the ids of the links being resolved, see [idbIsLinkLoop].
   Future<Node?> txnGetChildNode(
     idb.ObjectStore treeStore,
     idb.Index index,
     Node? parent,
     String name,
     bool followLastLink, {
-    int linkDepth = 0,
+    List<int?> links = const [],
   }) {
     final parentName = getParentName(parent, name);
 
@@ -682,11 +694,7 @@ class IdbFileSystemStorage {
           id as int,
         );
         if (followLastLink && entity.isLink) {
-          return txnResolveLinkNode(
-            treeStore,
-            entity,
-            linkDepth: linkDepth + 1,
-          );
+          return txnResolveLinkNode(treeStore, entity, links: links);
         }
         if (debugIdbShowLogs) {
           // ignore: avoid_print
@@ -719,19 +727,26 @@ class IdbFileSystemStorage {
     return entity;
   }
 
-  /// The node [link] points to, null if not found or after [idbMaxLinkDepth]
-  /// links (a loop).
+  /// The node [link] points to, null if not found or in a loop.
+  ///
+  /// [links] are the ids of the links being resolved (not [link]), see
+  /// [idbIsLinkLoop].
   Future<Node?> txnResolveLinkNode(
     idb.ObjectStore treeStore,
     Node link, {
-    int linkDepth = 0,
+    List<int?> links = const [],
   }) {
-    if (linkDepth > idbMaxLinkDepth) {
+    if (idbIsLinkLoop(links, link)) {
       return Future.value(null);
     }
     // convert to absolute
     final targetSegments = getAbsoluteSegments(link, link.targetSegments!);
-    return txnGetNode(treeStore, targetSegments, true, linkDepth: linkDepth);
+    return txnGetNode(
+      treeStore,
+      targetSegments,
+      true,
+      links: [...links, link.id],
+    );
   }
 
   // Return a matching result
@@ -739,16 +754,13 @@ class IdbFileSystemStorage {
     idb.ObjectStore store,
     List<String> segments,
     bool followLastLink, {
-    int linkDepth = 0,
+    List<int?> links = const [],
   }) {
     //idb.idbDevPrint('#XX');
     Future<Node?> nodeFromSegments(List<String> segments) {
-      return txnSearch(
-        store,
-        segments,
-        followLastLink,
-        linkDepth: linkDepth,
-      ).then((NodeSearchResult result) {
+      return txnSearch(store, segments, followLastLink, links: links).then((
+        NodeSearchResult result,
+      ) {
         final entity = result.match;
         //print('##${entity}');
         if (entity == null) {
@@ -782,11 +794,13 @@ class IdbFileSystemStorage {
 
   /// Search in the tree
   /// follow link only for last one
+  ///
+  /// [links] are the ids of the links being resolved, see [idbIsLinkLoop].
   Future<NodeSearchResult> txnSearch(
     idb.ObjectStore store,
     List<String> segments,
     bool followLastLink, {
-    int linkDepth = 0,
+    List<int?> links = const [],
   }) {
     final result = NodeSearchResult()..segments = segments;
     final index = store.index(parentNameIndexName);
@@ -809,7 +823,7 @@ class IdbFileSystemStorage {
           parent,
           segment,
           followLastLink,
-          linkDepth: linkDepth,
+          links: links,
         ).then((Node? nodeEntity) {
           if (nodeEntity != null) {
             var entity = nodeEntity;
@@ -830,15 +844,18 @@ class IdbFileSystemStorage {
         parent,
         segment,
         true,
-        linkDepth: linkDepth,
+        links: links,
       ).then((Node? nodeEntity) {
         if (nodeEntity != null) {
           var entity = nodeEntity;
-          // Change segments if changing parent
-          if (entity.parent != parent) {
-            //print('### ${segment}');
+          // Reached through a link (a new search, another parent object):
+          // the search goes on from its target, so the result's segments do
+          // too, the depth of [NodeSearchResult.highest] and the segments
+          // left to create below it then match (a file, a directory or a
+          // link created through a directory link, as io).
+          if (!identical(entity.parent, parent)) {
+            result.segments = [...entity.segments, ...segments.sublist(i + 1)];
           }
-          //segments = entity.segments;
           result.highest = entity;
           // last ?
           if (i++ < segments.length - 1) {

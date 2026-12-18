@@ -664,6 +664,51 @@ void defineTests(FileSystemTestContext ctx) {
         expect(await file.readAsString(), text);
       });
 
+      test('create_through_dir_link', () async {
+        // Created through a link to a directory, in that directory (idb
+        // failed with Creation failed: the depth of the link's target was
+        // compared with the length of the path given).
+        final top = await ctx.prepare();
+        final dir = fs.directory(p.join(top.path, 'dir'));
+        await dir.create();
+        final link = fs.link(p.join(top.path, 'link'));
+        await link.create('dir');
+        String inLink(String name) => p.join(link.path, name);
+        String inDir(String name) => p.join(dir.path, name);
+
+        await fs.file(inLink('file')).writeAsString('file');
+        expect(await fs.file(inDir('file')).readAsString(), 'file');
+        await fs.file(inLink('created')).create();
+        expect(await fs.isFile(inDir('created')), isTrue);
+        await fs.directory(inLink('sub')).create();
+        expect(await fs.isDirectory(inDir('sub')), isTrue);
+        await fs
+            .file(p.join(link.path, 'a', 'b', 'file'))
+            .create(recursive: true);
+        expect(await fs.isFile(p.join(dir.path, 'a', 'b', 'file')), isTrue);
+        if (fs.supportsFileLink) {
+          await fs.link(inLink('file_link')).create(inDir('file'));
+          expect(await fs.isLink(inDir('file_link')), isTrue);
+          expect(await fs.file(inDir('file_link')).readAsString(), 'file');
+        }
+
+        // Copied and renamed into it.
+        final src = fs.file(p.join(top.path, 'src'));
+        await src.writeAsString('src');
+        await src.copy(inLink('copied'));
+        expect(await fs.file(inDir('copied')).readAsString(), 'src');
+        await src.rename(inLink('renamed'));
+        expect(await fs.file(inDir('renamed')).readAsString(), 'src');
+        expect(await src.exists(), isFalse);
+
+        // Below a missing directory, not recursive: not found.
+        await expectLater(
+          fs.file(p.join(link.path, 'missing', 'file')).create(),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(await fs.isDirectory(inDir('missing')), isFalse);
+      });
+
       test('link_append_string', () async {
         if (fs.supportsFileLink) {
           final text = 'test';
@@ -1212,6 +1257,27 @@ void defineTests(FileSystemTestContext ctx) {
           );
         }
       }, timeout: const Timeout(Duration(seconds: 60)));
+
+      test('link_twice_in_path', () async {
+        // The same link twice in a path is not a loop (idb stops at the
+        // first link met again while resolving one).
+        if (fs.supportsFileLink) {
+          final top = await ctx.prepare();
+          final self = childLink(top, 'self');
+          await self.create(top.path);
+          final file = fs.file(p.join(self.path, 'self', 'file'));
+          await file.writeAsString('twice');
+          expect(await childFile(top, 'file').readAsString(), 'twice');
+          expect(await file.readAsString(), 'twice');
+
+          // Through a link to it.
+          final link = childLink(top, 'link');
+          await link.create(file.path);
+          expect(await fs.file(link.path).readAsString(), 'twice');
+          await fs.file(link.path).writeAsString('again');
+          expect(await childFile(top, 'file').readAsString(), 'again');
+        }
+      });
       test('create relative', () async {
         final dirPath = fs.path.join(
           '.',
